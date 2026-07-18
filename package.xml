@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>OriginShift</name>
+  <description>Reseat a PartDesign Body's origin at a picked vertex, the solid centroid, or the bounding-box bottom center, without moving the solid in world space. v1 supports a base Pad/Pocket on an unattached sketch and PartDesign primitive bases; other trees are refused with a clear message.</description>
+  <version>0.1.0</version>
+  <date>2026-07-18</date>
+  <maintainer email="177616452+mathmati@users.noreply.github.com">mathmati</maintainer>
+  <license file="LICENSE">MIT</license>
+  <url type="repository" branch="main">https://github.com/mathmati/FreeCAD-OriginShift</url>
+  <url type="readme">https://github.com/mathmati/FreeCAD-OriginShift/raw/main/README.md</url>
+  <url type="bugtracker">https://github.com/mathmati/FreeCAD-OriginShift/issues</url>
+  <icon>Resources/Icons/originshift.svg</icon>
+  <freecadmin>1.1.0</freecadmin>
+  <pythonmin>3.9</pythonmin>
+  <content>
+    <workbench>
+      <classname>OriginShiftWorkbench</classname>
+      <icon>Resources/Icons/originshift.svg</icon>
+    </workbench>
+  </content>
+  <tag>partdesign</tag>
+  <tag>origin</tag>
+  <tag>ux</tag>
+</package>

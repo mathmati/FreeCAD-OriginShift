@@ -1,0 +1,19 @@
+[ ok   1] setup: base Pad computes a valid solid, is the tip, sketch unattached
+[ ok   2] reseat: origin lands at (10,20,0), rotation kept, sketch counter-shifted
+[ ok   3] reseat: world bbox unchanged within 1e-7 (oracle cross-check)
+[ ok   4] reseat: tip volume unchanged within 1e-7
+[ ok   5] undo: one transaction restores placements and world bbox
+[ ok   6] centroid: origin_at_centroid lands on the solid centroid, geometry stays
+[ ok   7] bbox floor: origin_at_bbox_bottom_center lands exactly, geometry stays
+[ ok   8] vertex: origin_at_vertex lands on a real picked vertex, geometry stays
+[ ok   9] primitive: AdditiveBox base reseats with the same invariants
+[ ok  10] rotated: reseat on a yaw-90 body keeps world geometry and rotation
+[ ok  11] tree: attached second feature follows the base; world bbox stays exact
+[ ok  12] nested: body inside a rotated App::Part reseats in true world space
+[ ok  13] refusal: attached base sketch gets the friendly 'attached' message
+[ ok  14] refusal: a bare Part::Box (not in a Body) gets the friendly message
+[ ok  15] refusal: a Revolution base gets the 'supported kinds' message
+[ ok  16] refusal: a datum in the chain gets the friendly 'datum' message
+----------------------------------------------------------------
+16/16 checks pass
+SYSTEM_EXIT code=0
