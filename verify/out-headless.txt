@@ -14,6 +14,10 @@
 [ ok  14] refusal: a bare Part::Box (not in a Body) gets the friendly message
 [ ok  15] refusal: a Revolution base gets the 'supported kinds' message
 [ ok  16] refusal: a datum in the chain gets the friendly 'datum' message
+[ ok  17] centroid: multi-feature (compound) tip reseats at its centre of mass
+[ ok  18] refusal: expression-driven Placement on body or base sketch is refused
+[ ok  19] refusal: attached sketch with empty support is refused, not torn
+[ ok  20] order: reordered body.Group still reseats via the true base feature
 ----------------------------------------------------------------
-16/16 checks pass
+20/20 checks pass
 SYSTEM_EXIT code=0

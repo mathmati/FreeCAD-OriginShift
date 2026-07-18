@@ -87,8 +87,12 @@ commit 0108fd4b4, bundled Python 3.11.14, Windows 11), not a mock:
   (world bbox to 1e-7 mm, volume to 1e-7 mm^3, origin moved by the intended
   delta, clean recompute, one transaction undone restoring the original
   placements). It also covers the primitive base kind, a yaw-90 rotated
-  body, a two-feature tree, a body nested in a rotated App::Part, and the
-  four refusal paths. **16/16 checks pass**; run log
+  body, a two-feature tree, a body nested in a rotated App::Part, the
+  four refusal paths, and four regression checks added in review (centroid
+  on a multi-feature compound tip, refusal of expression-driven placements,
+  refusal of an attached sketch with empty support, and a reordered
+  body.Group still reseating via the true base feature). **20/20 checks
+  pass** (re-run on FreeCAD 1.1.0 conda-forge, Linux); run log
   `verify/out-headless.txt`. One real bug surfaced building this: the
   script's first `getSubObject` oracle resolved shapes in the body's own
   frame rather than the document world frame (parent App::Part placements
@@ -121,6 +125,10 @@ plus the `freecad.OriginShift` namespace package.
   extra primitives are refused. Each of those keeps an absolute position
   inside the body that would not follow the base, so v1 refuses the whole
   body instead of moving only part of the tree.
+- A body or base sketch whose Placement is driven by an expression (or a
+  spreadsheet cell through an expression) is refused: the reseat writes the
+  Placement directly and the next recompute would restore the expression
+  value and move the solid. Remove the expression first, then reseat.
 - Multi-feature trees are reseated via the base feature. Geometry stays put
   exactly, but intermediate feature frames follow the base: their attachment
   frames shift with it, which matters if you later edit attachment offsets.

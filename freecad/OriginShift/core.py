@@ -71,6 +71,19 @@ def _is_attached(sketch):
     return getattr(sketch, "MapMode", "Deactivated") != "Deactivated"
 
 
+def _placement_expression(obj):
+    """(path, expression) of the first expression driving obj.Placement, else None.
+
+    A reseat writes Placement directly; if an expression binds Placement (or
+    any component of it), the next recompute restores the expression value and
+    the geometry moves. Callers refuse such objects.
+    """
+    for path, expr in getattr(obj, "ExpressionEngine", None) or []:
+        if path.lstrip(".").startswith("Placement"):
+            return path, expr
+    return None
+
+
 def _support_targets(sketch):
     """Objects a sketch is attached to (1.1 AttachmentSupport, pre-1.1 Support)."""
     support = getattr(sketch, "AttachmentSupport", None)
@@ -105,6 +118,22 @@ def _features(body):
     return [obj for obj in body.Group if obj.isDerivedFrom("PartDesign::Feature")]
 
 
+def _center_of_mass(shape):
+    """Centre of mass of a tip shape.
+
+    FreeCAD 1.1 wraps multi-feature tips in a Part.Compound, which has no
+    CenterOfMass attribute; CenterOfGravity covers that case (verified
+    headless on 1.1: a two-feature tip is a Compound with CenterOfGravity).
+    """
+    if hasattr(shape, "CenterOfMass"):
+        return App.Vector(shape.CenterOfMass)
+    if hasattr(shape, "CenterOfGravity"):
+        return App.Vector(shape.CenterOfGravity)
+    raise OriginShiftError(
+        "The tip shape (a %s) has no computable centre of mass."
+        % (getattr(shape, "ShapeType", type(shape).__name__),))
+
+
 # ---------------------------------------------------------------------------
 # world-coordinate helpers (shared by the commands and the regression)
 # ---------------------------------------------------------------------------
@@ -128,8 +157,26 @@ def world_bbox(body):
 # validation
 # ---------------------------------------------------------------------------
 def _find_base_feature(body):
+    """The first solid feature of the tree, found via the BaseFeature chain.
+
+    body.Group order is insertion order, not tree order, and it can be
+    reordered (tree drag, direct Group assignment), so Group[0] is not a safe
+    answer. Walk the BaseFeature links down from the newest feature instead;
+    the feature with no BaseFeature is the true base.
+    """
     features = _features(body)
-    return features[0] if features else None
+    if not features:
+        return None
+    tip = body.Tip
+    feature = tip if tip in features else features[-1]
+    seen = set()
+    while feature.Name not in seen:  # guard against a broken link cycle
+        seen.add(feature.Name)
+        base = getattr(feature, "BaseFeature", None)
+        if base is None or not base.isDerivedFrom("PartDesign::Feature"):
+            return feature
+        feature = base
+    return feature
 
 
 def _resolve_compensation_target(body, base):
@@ -199,7 +246,15 @@ def _validate_tree(body, base, target_obj):
                     "Deactivated) and is not the base profile. It would keep its "
                     "absolute position while the base shifts, so v1 refuses the body."
                     % (obj.Label, body.Label))
-            for target in _support_targets(obj):
+            targets = _support_targets(obj)
+            if not targets:
+                raise OriginShiftError(
+                    "Sketch '%s' in body '%s' has MapMode %s but no attachment "
+                    "support left, so its placement is effectively absolute and "
+                    "would not follow the new origin. v1 refuses the body; "
+                    "re-attach the sketch or set its MapMode to Deactivated."
+                    % (obj.Label, body.Label, obj.MapMode))
+            for target in targets:
                 if not target.isDerivedFrom("PartDesign::Feature"):
                     raise OriginShiftError(
                         "Sketch '%s' in body '%s' is attached to '%s', which is not "
@@ -243,6 +298,15 @@ def _validate(body):
             "PartDesign primitive) before reseating its origin." % (body.Label,))
     target_obj, _kind = _resolve_compensation_target(body, base)
     _validate_tree(body, base, target_obj)
+    for obj in (body, target_obj):
+        bound = _placement_expression(obj)
+        if bound is not None:
+            raise OriginShiftError(
+                "'%s' has its Placement driven by an expression (%s = %s). "
+                "The reseat writes the Placement directly, and the next "
+                "recompute would restore the expression value and move the "
+                "solid. Remove that expression first, then reseat."
+                % (obj.Label, bound[0], bound[1]))
     return target_obj
 
 
@@ -279,7 +343,7 @@ def origin_at_vertex(body, vertex):
 
 def origin_at_centroid(body):
     """Reseat so the body origin lands on the tip solid's centre of mass."""
-    return reseat_body_origin(body, world_shape(body).CenterOfMass)
+    return reseat_body_origin(body, _center_of_mass(world_shape(body)))
 
 
 def origin_at_bbox_bottom_center(body):

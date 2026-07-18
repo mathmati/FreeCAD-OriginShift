@@ -1,4 +1,4 @@
-# DRAFT/UNVERIFIED — written 2026-07-18 and NEVER EXECUTED in this checkout
+# DRAFT/UNVERIFIED - written 2026-07-18 and NEVER EXECUTED in this checkout
 # (no display in the build environment; only verify/headless_regression.py
 # was run). mathmati must run it once with the FreeCAD GUI and adjust before
 # trusting it.

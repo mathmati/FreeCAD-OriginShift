@@ -1,6 +1,8 @@
 # VERIFIED 2026-07-18: 16/16 checks pass on FreeCAD 1.1.1 (build 20260414,
-# commit 0108fd4b4), bundled Python 3.11.14, Windows 11. Run log:
-# verify/out-headless.txt (freecadcmd wrapper run; SYSTEM_EXIT code=0).
+# commit 0108fd4b4), bundled Python 3.11.14, Windows 11. RE-VERIFIED
+# 2026-07-18 after the review fixes: 20/20 checks pass on FreeCAD 1.1.0
+# (conda-forge build 20260325, commit 34a971666), Python 3.14.6, Linux.
+# Run log: verify/out-headless.txt (freecadcmd run; SYSTEM_EXIT code=0).
 # One draft bug fixed on first contact: this script's getSubObject oracle
 # resolved shapes in the body's own frame, not the document world frame
 # (parent App::Part placements are not applied); the nested-body check
@@ -12,7 +14,7 @@ Run from the repo root:
 
     freecadcmd verify/headless_regression.py
 
-Exit code 0 and a final "16/16 checks pass" line when green.
+Exit code 0 and a final "20/20 checks pass" line when green.
 
 What this is: the script the OriginShift README's "Verification" section
 describes -- it drives ``freecad.OriginShift.core`` directly (no GUI): builds
@@ -24,7 +26,7 @@ restores). It also covers the second supported base kind (a PartDesign
 primitive), a rotated body, a nested body, a multi-feature tree, and the
 four refusal paths.
 
-The 16 checks, in order (they share one document on purpose -- they read as
+The 20 checks, in order (they share one document on purpose -- they read as
 one continuous modeling session, exactly like a user's):
 
    setup            1     base Pad valid + tip + sketch unattached
@@ -39,6 +41,10 @@ one continuous modeling session, exactly like a user's):
                           sketch follows the base), body nested in App::Part
    refusals         13-16 attached base sketch; bare Part::Box; Revolution
                           base; datum in the chain -- all friendly messages
+   regressions      17-20 centroid on a multi-feature (compound) tip; refusal
+                          of expression-driven placements; refusal of an
+                          attached sketch with empty support; reordered
+                          body.Group still reseats via the true base
 """
 import math
 import os
@@ -61,7 +67,7 @@ import PartDesign  # noqa: E402  (makes PartDesign::* types creatable)
 
 from freecad.OriginShift import core  # noqa: E402
 
-EXPECTED_CHECKS = 16
+EXPECTED_CHECKS = 20
 
 _checks = []
 
@@ -419,6 +425,98 @@ def c16(fx):
             "refused reseat still moved the body")
 
 
+# --- 17-20: regressions for review fixes --------------------------------------
+@check("centroid: multi-feature (compound) tip reseats at its centre of mass")
+def c17(fx):
+    body, _sketch, pad = make_pad_body(fx.doc, "ComBody")
+    sketch2 = body.newObject("Sketcher::SketchObject", "ComSketch2")
+    add_rectangle(sketch2, 2.0, 2.0, 8.0, 8.0)
+    sketch2.AttachmentSupport = [(pad, top_face_name(pad))]
+    sketch2.MapMode = "FlatFace"
+    pad2 = body.newObject("PartDesign::Pad", "ComPad2")
+    pad2.Profile = sketch2
+    pad2.Length = 5.0
+    fx.doc.recompute()
+    ok(body.Tip == pad2 and pad2.Shape.isValid(), "compound fixture did not build")
+    before = core.world_bbox(body)
+    # On FreeCAD 1.1 a multi-feature tip is a Part.Compound without a
+    # CenterOfMass attribute; origin_at_centroid must still work.
+    core.origin_at_centroid(body)
+    fx.doc.recompute()
+    assert_clean(fx.doc, "recompute after compound centroid reseat")
+    bbapprox(core.world_bbox(body), before, 1e-7,
+             "world bbox moved by compound centroid reseat")
+    ok(before.isInside(body.Placement.Base),
+       "centroid origin %r is outside the solid's bbox" % (body.Placement.Base,))
+
+
+@check("refusal: expression-driven Placement on body or base sketch is refused")
+def c18(fx):
+    body, sketch, _pad = make_pad_body(fx.doc, "ExprBody")
+    body.setExpression(".Placement.Base.x", "5 mm")
+    fx.doc.recompute()
+    before = core.world_bbox(body)
+    expect_refusal(
+        lambda: core.reseat_body_origin(body, App.Vector(30.0, 0.0, 0.0)),
+        "expression", "expression-driven body placement")
+    fx.doc.recompute()
+    bbapprox(core.world_bbox(body), before, 1e-9,
+             "refused expression reseat still moved the body")
+    body.setExpression(".Placement.Base.x", None)
+    sketch.setExpression(".Placement.Base.y", "2 mm")
+    fx.doc.recompute()
+    expect_refusal(
+        lambda: core.reseat_body_origin(body, App.Vector(0.0, 30.0, 0.0)),
+        "expression", "expression-driven base sketch placement")
+
+
+@check("refusal: attached sketch with empty support is refused, not torn")
+def c19(fx):
+    body, _sketch, _pad = make_pad_body(fx.doc, "EmptySupBody")
+    sketch2 = body.newObject("Sketcher::SketchObject", "EmptySupSketch2")
+    add_rectangle(sketch2, -4.0, -4.0, 4.0, 4.0)
+    sketch2.Placement = App.Placement(App.Vector(30.0, 10.0, 20.0), App.Rotation())
+    sketch2.MapMode = "FlatFace"  # attached mode, but no AttachmentSupport
+    pad2 = body.newObject("PartDesign::Pad", "EmptySupPad2")
+    pad2.Profile = sketch2
+    pad2.Length = 3.0
+    fx.doc.recompute()
+    ok(pad2.Shape.isValid(), "empty-support fixture did not build")
+    before = core.world_bbox(body)
+    expect_refusal(
+        lambda: core.reseat_body_origin(body, App.Vector(5.0, 5.0, 0.0)),
+        "support", "attached sketch with empty support")
+    fx.doc.recompute()
+    bbapprox(core.world_bbox(body), before, 1e-9,
+             "refused empty-support reseat still moved geometry")
+
+
+@check("order: reordered body.Group still reseats via the true base feature")
+def c20(fx):
+    body, sketch, pad = make_pad_body(fx.doc, "OrdBody")
+    sketch2 = body.newObject("Sketcher::SketchObject", "OrdSketch2")
+    add_rectangle(sketch2, 2.0, 2.0, 8.0, 8.0)
+    sketch2.AttachmentSupport = [(pad, top_face_name(pad))]
+    sketch2.MapMode = "FlatFace"
+    pad2 = body.newObject("PartDesign::Pad", "OrdPad2")
+    pad2.Profile = sketch2
+    pad2.Length = 5.0
+    fx.doc.recompute()
+    group = list(body.Group)
+    group.remove(pad)
+    group.append(pad)  # base feature no longer first in Group
+    body.Group = group
+    fx.doc.recompute()
+    before = core.world_bbox(body)
+    core.reseat_body_origin(body, App.Vector(3.0, 3.0, 0.0))
+    fx.doc.recompute()
+    vapprox(body.Placement.Base, (3.0, 3.0, 0.0), 1e-9, "reordered body origin")
+    vapprox(sketch.Placement.Base, (-3.0, -3.0, 0.0), 1e-9,
+            "compensation went to the wrong feature after reorder")
+    assert_clean(fx.doc, "recompute after reordered reseat")
+    bbapprox(core.world_bbox(body), before, 1e-7, "reordered reseat moved geometry")
+
+
 def main():
     fx = Fixture()
     passed = 0
@@ -447,5 +545,11 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+# Not guarded by __name__ == "__main__": stock freecadcmd (for example the
+# conda-forge 1.1.0 build) does not set __name__ that way, so a guarded
+# harness silently runs zero checks and still exits 0. Run unconditionally;
+# os._exit propagates the code without tripping freecadcmd's SystemExit
+# handling, and the flush beats freecadcmd's buffered stdout.
+rc = main()
+sys.stdout.flush()
+os._exit(rc)

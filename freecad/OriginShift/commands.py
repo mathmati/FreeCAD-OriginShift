@@ -114,6 +114,12 @@ class _BaseCommand(object):
             doc.recompute()
             _refuse(str(exc))
             return
+        except Exception:
+            # Anything unexpected must not leave the transaction open with a
+            # half-applied shift; abort first, then let the error surface.
+            doc.abortTransaction()
+            doc.recompute()
+            raise
         doc.commitTransaction()
         _report(body, delta)
 
